@@ -72,7 +72,9 @@ for (let i = 1; i <= Number(MAX); i++) {
     // a soft keyboard left up (a pre-filled or autofilled password box keeps focus) covers buttons that uiautomator still
     // reports at their old place: the Unlock tap at 540,1499 landed on the keyboard 30 times (run 47751400319). Hide it
     // first and read the screen again.
-    let ime = false; try { ime = /(mInputShown|mIsInputViewShown|isInputViewShown|inputShown)=true/.test(adb('shell', 'dumpsys', 'input_method').toString()); } catch (e) {}
+    // only mInputShown: the wider pattern (mIsInputViewShown etc.) also matched with no keyboard up and the walk
+    // hid a keyboard forever instead of tapping (run 47772330522). Hide once per screen, then tap.
+    let ime = false; try { ime = same === 0 && /mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method').toString()); } catch (e) {}
     // Unlock pressed and the screen did not change: focus the filled password box and submit with Enter instead
     const masked = nodes.find(x => x.box && (x.password === 'true' || /EditText/.test(x.class || '')) && /^[•*]+$/.test((x.text || '').trim()));
     if (hit && masked && /^unlock$/i.test(hit.label) && same > 0) { tap(masked); await sleep(400); adb('shell', 'input', 'keyevent', '66'); did.push('focused the filled password box and pressed Enter'); }
