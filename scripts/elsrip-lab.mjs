@@ -58,7 +58,7 @@ const top = () => (adb('shell', 'dumpsys', 'activity', 'activities').match(/mRes
 function mmWalk(tag, steps = 8) {
   const pre = `${OUT}/${LABEL}-mm-${String(++mmN).padStart(2, '0')}-${tag}`;
   const WALK = ['^unlock$', '^connect$', '^account 1$', '^confirm$', '^approve$', '^switch network$', '^add network$', '^approve and switch$', '^switch$', '^add$', '^got it$', '^ok$', '^continue$', '^next$', '^open$', '^metamask$', '^not now$', '^close$', '^dismiss$'];
-  const r = spawnSync('node', ['scripts/ui-walk.mjs', pre, String(steps), '^(?!x)x$'], { env: { ...process.env, APP: MM, PW: process.env.MM_PW || 'x', WALK: JSON.stringify(WALK) }, timeout: 240000, encoding: 'utf8' });
+  const r = spawnSync('node', ['scripts/ui-walk.mjs', pre, String(steps), '^(?!x)x$'], { env: { ...process.env, APP: MM, KEEP_APP: '1', PW: process.env.MM_PW || 'x', WALK: JSON.stringify(WALK) }, timeout: 240000, encoding: 'utf8' });
   const texts = []; for (let i = 1; i <= steps; i++) { const f = `${pre}-${String(i).padStart(2, '0')}.txt`; if (existsSync(f)) texts.push(readFileSync(f, 'utf8').replace(/\s+/g, ' ').slice(0, 300)); }
   log('mm-walk ' + tag, { exit: r.status, texts: texts.slice(-4) });
   return texts;
@@ -107,7 +107,7 @@ if (!c) { log('fatal', 'no rip-check page in Chrome'); process.exit(1); }
 R.chrome = (await c.ev('navigator.userAgent')).match(/Chrome\/([\d.]+)/)?.[1];
 await c.ev("localStorage.setItem('els-age','1')"); await c.send('Page.reload'); await sleep(6000);
 const s0 = await c.shot('rc-loaded');
-const rcText = async () => c.ev("document.getElementById('check-status').textContent+' | '+document.getElementById('check-packs').textContent");
+const rcText = async () => { const v = await c.ev("document.getElementById('check-status').textContent+' | '+document.getElementById('check-packs').textContent"); return typeof v === 'string' ? v : 'page not readable over CDP: ' + JSON.stringify(v).slice(0, 160); };
 const d1 = await connectDance(c, '#connect', async () => /packs in 0x/i.test(String(await rcText())), 'rc-connect');
 const t1 = String(await rcText()); const s1 = await c.shot('rc-connected');
 row('ripcheck', 'WalletConnect deep link to MetaMask app, add/switch 46630, connect', d1.ok, { shot: s1, sheet: d1.sheet, page: t1, error: d1.ok ? undefined : t1 + ' (sheet tap ' + JSON.stringify(d1.hit) + ')' });
@@ -131,6 +131,7 @@ if (account) {
 // ---------- 4 rip page ----------
 await c.send('Page.navigate', { url: BASE + '/' }); await sleep(9000); c.close();
 c = await cdp(BASE.replace(/^https?:\/\//, '') + '/');
+if (!c) { row('rip', 'rip page open in Chrome', false, { error: 'no rip page target in Chrome (CDP), top app ' + top() }); log('fatal', 'no rip page in Chrome'); process.exit(1); }
 const acct = async () => c.ev('(window.__els&&window.__els.V&&window.__els.V.account)||""');
 let a = await acct();
 if (!a) { const d2 = await connectDance(c, '#primary', async () => !!(await acct()), 'rip-connect'); log('rip page connect', d2.ok); a = await acct(); }

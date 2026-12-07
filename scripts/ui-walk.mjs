@@ -23,7 +23,7 @@ const parse = xml => [...xml.matchAll(/<node ([^>]*?)\/?>/g)].map(m => {
 });
 const centre = n => [Math.round((n.box[0] + n.box[2]) / 2), Math.round((n.box[1] + n.box[3]) / 2)];
 const tap = n => { const [x, y] = centre(n); adb('shell', 'input', 'tap', String(x), String(y)); return [x, y]; };
-let lastSig = '', same = 0; const typed = new Set();
+let lastSig = '', same = 0; const typed = new Map();   // password box -> times typed
 for (let i = 1; i <= Number(MAX); i++) {
   const n = String(i).padStart(2, '0');
   let nodes = [];
@@ -38,14 +38,16 @@ for (let i = 1; i <= Number(MAX); i++) {
   // money screens (MetaMask's first run offered "Buy MUSD $100 ... Continue" and the walk pressed Continue into Transak's
   // identity check, run 43661781877; nothing was bought, the wallet was empty): never press anything there, go Back
   // back on the launcher (Back on MetaMask's first-run "Buy MUSD" screen closes the app, run 43687789729): start it again
-  if (process.env.APP && pkg && /launcher/.test(pkg)) { adb('shell', 'am', 'force-stop', process.env.APP); typed.clear(); adb('shell', 'monkey', '-p', process.env.APP, '-c', 'android.intent.category.LAUNCHER', '1'); note.push('on the launcher: started ' + process.env.APP + ' again'); writeFileSync(`${PREFIX}-${n}.txt`, note.join('\n')); console.log(note.join(' | ').slice(0, 600)); await sleep(6000); continue; }
+  // KEEP_APP=1 (a pending WalletConnect request): bring the app back without stopping it; a force-stop drops the
+  // pairing (run 47775223268)
+  if (process.env.APP && pkg && /launcher/.test(pkg)) { if (process.env.KEEP_APP !== '1') adb('shell', 'am', 'force-stop', process.env.APP); typed.clear(); adb('shell', 'monkey', '-p', process.env.APP, '-c', 'android.intent.category.LAUNCHER', '1'); note.push('on the launcher: started ' + process.env.APP + ' again'); writeFileSync(`${PREFIX}-${n}.txt`, note.join('\n')); console.log(note.join(' | ').slice(0, 600)); await sleep(6000); continue; }
   if (texts.some(t => /\b(buy|deposit|transak|debit or credit|verify your identity|swap tokens now|pay with)\b/i.test(t))) {
     // a way out that buys nothing first (Skip, Not now, Maybe later, Close), else Back
     const out = nodes.find(x => x.box && x.enabled !== 'false' && /^(skip|not now|maybe later|close|no thanks|cancel)$/i.test(x.label));
     if (out) { tap(out); note.push('money screen: tapped "' + out.label + '"'); writeFileSync(`${PREFIX}-${n}.txt`, note.join('\n')); console.log(note.join(' | ').slice(0, 600)); await sleep(2500); continue; }
     // Back on MetaMask's first-run "Buy MUSD" screen closes the app, and a plain restart then hangs on the splash
     // (run 43690980127): stop it and start it fresh (the wallet exists by then; it asks for the password: Unlock)
-    if (process.env.APP) { adb('shell', 'am', 'force-stop', process.env.APP); await sleep(1500); adb('shell', 'monkey', '-p', process.env.APP, '-c', 'android.intent.category.LAUNCHER', '1'); typed.clear(); note.push('money screen: stopped and restarted ' + process.env.APP); writeFileSync(`${PREFIX}-${n}.txt`, note.join('\n')); console.log(note.join(' | ').slice(0, 600)); await sleep(15000); continue; }
+    if (process.env.APP && process.env.KEEP_APP !== '1') { adb('shell', 'am', 'force-stop', process.env.APP); await sleep(1500); adb('shell', 'monkey', '-p', process.env.APP, '-c', 'android.intent.category.LAUNCHER', '1'); typed.clear(); note.push('money screen: stopped and restarted ' + process.env.APP); writeFileSync(`${PREFIX}-${n}.txt`, note.join('\n')); console.log(note.join(' | ').slice(0, 600)); await sleep(15000); continue; }
     adb('shell', 'input', 'keyevent', '4'); note.push('money screen: pressed Back'); writeFileSync(`${PREFIX}-${n}.txt`, note.join('\n')); console.log(note.join(' | ').slice(0, 600)); await sleep(2000); continue; }
   const sig = texts.join('|'); same = sig === lastSig ? same + 1 : 0; lastSig = sig;
   const did = [];
@@ -56,7 +58,8 @@ for (let i = 1; i <= Number(MAX); i++) {
     // a box that already shows masked text is done: the keyboard moves the box, so its bounds alone typed the single
     // Unlock field twice (run 43728027858: "Incorrect password" after the Buy MUSD restart)
     if (/^[\u2022*]+$/.test((f.text || '').trim())) continue;
-    const key = f.box.join(','); if (typed.has(key)) continue; typed.add(key);
+    // an empty box typed before (the Unlock screen cleared it, run 47775223268) is typed again, at most three times
+    const key = f.box.join(','); const k = typed.get(key) || 0; if (k >= 3) continue; typed.set(key, k + 1);
     tap(f); await sleep(400); adb('shell', 'input', 'text', process.env.PW || 'Throwaway-' + Date.now()); did.push('typed password'); await sleep(400);
   }
   // an Unlock screen: submit with the keyboard's Enter (the field's own submit). Tapping Unlock after typing worked in
