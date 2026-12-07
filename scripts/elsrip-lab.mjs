@@ -57,7 +57,7 @@ const top = () => (adb('shell', 'dumpsys', 'activity', 'activities').match(/mRes
 // walk MetaMask's request screens: approve words only (never reject), unlock with the run's password
 function mmWalk(tag, steps = 8) {
   const pre = `${OUT}/${LABEL}-mm-${String(++mmN).padStart(2, '0')}-${tag}`;
-  const WALK = ['^unlock$', '^connect$', '^confirm$', '^approve$', '^switch network$', '^add network$', '^approve and switch$', '^switch$', '^add$', '^got it$', '^ok$', '^continue$', '^next$', '^open$', '^metamask$', '^not now$', '^close$', '^dismiss$'];
+  const WALK = ['^unlock$', '^connect$', '^account 1$', '^confirm$', '^approve$', '^switch network$', '^add network$', '^approve and switch$', '^switch$', '^add$', '^got it$', '^ok$', '^continue$', '^next$', '^open$', '^metamask$', '^not now$', '^close$', '^dismiss$'];
   const r = spawnSync('node', ['scripts/ui-walk.mjs', pre, String(steps), '^(?!x)x$'], { env: { ...process.env, APP: MM, PW: process.env.MM_PW || 'x', WALK: JSON.stringify(WALK) }, timeout: 240000, encoding: 'utf8' });
   const texts = []; for (let i = 1; i <= steps; i++) { const f = `${pre}-${String(i).padStart(2, '0')}.txt`; if (existsSync(f)) texts.push(readFileSync(f, 'utf8').replace(/\s+/g, ' ').slice(0, 300)); }
   log('mm-walk ' + tag, { exit: r.status, texts: texts.slice(-4) });
@@ -68,12 +68,19 @@ const word = n => n.toString(16).padStart(64, '0');
 const st = await (await fetch(BASE + '/lab/state')).json(); R.fork = { chainId: st.chainId, forkBlock: st.forkBlock, ripCheck: st.ripCheck, packs: st.packs };
 R.mmVersion = (adb('shell', 'dumpsys', 'package', MM).match(/versionName=(\S+)/) || [])[1] || '';
 // one connect dance: tap the page's connect, pick MetaMask in the WalletConnect sheet, approve in the app, come back
+// what Android started after the sheet tap (the deep link into the wallet app), from logcat; the WalletConnect pairing
+// uri carries the session key, so it is cut out before anything is written (the artifacts of this repo are public)
+const intents = () => adb('logcat', '-d', '-t', '800').split('\n')
+  .filter(l => /START u0|ActivityTaskManager.*(VIEW|io\.metamask)|wc\?uri|metamask:\/\/|metamask\.app\.link|WalletConnect|walletconnect/i.test(l))
+  .map(l => l.replace(/(uri=|wc%3A|wc:)[^\s}]*/gi, '$1<redacted>').replace(/symKey[=%][^\s&]*/gi, 'symKey=<redacted>').slice(0, 260)).slice(-12);
 async function connectDance(c, sel, connected, tag) {
+  adb('logcat', '-c');
   await c.tapSel(sel); await sleep(4000);
   const s1 = await c.shot(tag + '-wc-sheet'); const texts = await c.deepTexts();
   log(tag + ' sheet texts', texts);
   const hit = await c.tapDeepText('^MetaMask$');
   log(tag + ' tapped MetaMask in the sheet', hit);
+  await sleep(4000); log(tag + ' intents after the tap', intents());
   for (let round = 0; round < 5; round++) {
     await sleep(6000); log(tag + ' top app', top());
     if (!top().includes('metamask')) mmFront();
