@@ -59,7 +59,12 @@ for (let i = 1; i <= Number(MAX); i++) {
     const key = f.box.join(','); if (typed.has(key)) continue; typed.add(key);
     tap(f); await sleep(400); adb('shell', 'input', 'text', process.env.PW || 'Throwaway-' + Date.now()); did.push('typed password'); await sleep(400);
   }
-  if (did.length) { try { adb('shell', 'input', 'keyevent', '111'); } catch (e) { /* no keyboard */ } }
+  // an Unlock screen: submit with the keyboard's Enter (the field's own submit). Tapping Unlock after typing worked in
+  // some runs and in others never unlocked (run 47766865256: 40 steps, every tap at 540,1499 did nothing, the
+  // keyboard detection below saw no keyboard). Enter does not depend on where the keyboard is.
+  const unlockScreen = nodes.some(x => /^unlock$/i.test(x.label));
+  if (did.length && unlockScreen) { try { adb('shell', 'input', 'keyevent', '66'); did.push('pressed Enter to submit'); } catch (e) {} }
+  else if (did.length) { try { adb('shell', 'input', 'keyevent', '111'); } catch (e) { /* no keyboard */ } }
   for (const c of nodes.filter(x => x.checkable === 'true' && x.checked === 'false' && x.box && x.enabled !== 'false')) { tap(c); did.push('ticked ' + (c.label || c['resource-id'] || 'box')); await sleep(300); }
   if (!did.length || same > 0) {
     let hit = null;
@@ -67,8 +72,11 @@ for (let i = 1; i <= Number(MAX); i++) {
     // a soft keyboard left up (a pre-filled or autofilled password box keeps focus) covers buttons that uiautomator still
     // reports at their old place: the Unlock tap at 540,1499 landed on the keyboard 30 times (run 47751400319). Hide it
     // first and read the screen again.
-    let ime = false; try { ime = /mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method')); } catch (e) {}
-    if (hit && ime) { adb('shell', 'input', 'keyevent', '111'); did.push('hid the keyboard before tapping "' + hit.label + '"'); }
+    let ime = false; try { ime = /(mInputShown|mIsInputViewShown|isInputViewShown|inputShown)=true/.test(adb('shell', 'dumpsys', 'input_method').toString()); } catch (e) {}
+    // Unlock pressed and the screen did not change: focus the filled password box and submit with Enter instead
+    const masked = nodes.find(x => x.box && (x.password === 'true' || /EditText/.test(x.class || '')) && /^[•*]+$/.test((x.text || '').trim()));
+    if (hit && masked && /^unlock$/i.test(hit.label) && same > 0) { tap(masked); await sleep(400); adb('shell', 'input', 'keyevent', '66'); did.push('focused the filled password box and pressed Enter'); }
+    else if (hit && ime) { adb('shell', 'input', 'keyevent', '111'); did.push('hid the keyboard before tapping "' + hit.label + '"'); }
     else if (hit && same < 3) { did.push('tapped "' + hit.label + '" at ' + tap(hit).join(',')); }
     else {
       // nothing to press (or pressing did nothing): scroll the biggest scrollable thing (terms that must be read to the end)
