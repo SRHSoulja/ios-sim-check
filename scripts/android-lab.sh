@@ -130,12 +130,19 @@ for ph in ${PHASES:-chrome}; do
       mm_setup
       for u in "${LIST[@]}"; do
         note "elsrip $u"
-        adb shell am start -a android.intent.action.VIEW -d "'${u%/}/rip-check.html'" com.android.chrome >/dev/null 2>&1 || true
+        # the page is opened at http://localhost:8890 (lab-forward.mjs -> the tunnel, adb reverse): WalletConnect's relay
+        # refuses origins off the project allowlist, and localhost is always permitted (run 47748871594 on the tunnel
+        # origin: "WalletConnect is not available on this site right now")
+        node scripts/lab-forward.mjs 8890 "${u%/}" > shots/lab-forward.log 2>&1 &
+        FWD=$!; sleep 2; adb reverse tcp:8890 tcp:8890 || note "elsrip: adb reverse failed"
+        L=http://localhost:8890
+        adb shell am start -a android.intent.action.VIEW -d "'$L/rip-check.html'" com.android.chrome >/dev/null 2>&1 || true
         sleep 8; adb forward --remove-all; adb forward tcp:9222 localabstract:chrome_devtools_remote
         wait_json || note "elsrip: no devtools page"
         curl -s http://localhost:9222/json/version > shots/elsrip-chrome-version.json
-        MM_PW="$MM_PW" timeout 2700 node scripts/elsrip-lab.mjs http://localhost:9222 shots elsrip "$u" 2>&1 | tee -a shots/lab.log || note "elsrip exit $?"
+        MM_PW="$MM_PW" timeout 2700 node scripts/elsrip-lab.mjs http://localhost:9222 shots elsrip "$L" 2>&1 | tee -a shots/lab.log || note "elsrip exit $?"
         adb exec-out screencap -p > shots/elsrip-end.png
+        kill "$FWD" 2>/dev/null || true; adb reverse --remove tcp:8890 2>/dev/null || true
       done ;;
     metamask)
       mm_setup

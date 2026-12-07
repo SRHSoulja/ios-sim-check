@@ -47,6 +47,14 @@ jobs:
           echo "inspector socket: ${SOCK:-none}" | tee -a shots/index.txt
           ios_webkit_debug_proxy -s "unix:$SOCK" > shots/iwdp.log 2>&1 &
           sleep 3; curl -s http://localhost:9221/json | tee -a shots/index.txt
+          if [ "$SCRIPT" = els ]; then
+            # ELS rip lab: Safari opens the lab at http://localhost:8890 through scripts/lab-forward.mjs (the simulator
+            # shares the Mac's network): WalletConnect's relay always permits localhost, not the temporary tunnel origin
+            ORIG=$(node -e 'console.log(new URL(process.argv[1]).origin)' "${LIST[0]}")
+            node scripts/lab-forward.mjs 8890 "$ORIG" > shots/lab-forward.log 2>&1 &
+            sleep 2
+            for k in "${!LIST[@]}"; do LIST[$k]="http://localhost:8890$(node -e 'const u=new URL(process.argv[1]);console.log(u.pathname+u.search)' "${LIST[$k]}")"; done
+          fi
           i=0
           for u in "${LIST[@]}"; do
             i=$((i+1)); echo "u$i $u" | tee -a shots/index.txt
