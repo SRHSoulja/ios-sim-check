@@ -64,7 +64,12 @@ for (let i = 1; i <= Number(MAX); i++) {
   if (!did.length || same > 0) {
     let hit = null;
     for (const re of WALK) { hit = nodes.find(x => x.box && x.enabled !== 'false' && re.test(x.label)); if (hit) break; }
-    if (hit && same < 3) { did.push('tapped "' + hit.label + '" at ' + tap(hit).join(',')); }
+    // a soft keyboard left up (a pre-filled or autofilled password box keeps focus) covers buttons that uiautomator still
+    // reports at their old place: the Unlock tap at 540,1499 landed on the keyboard 30 times (run 47751400319). Hide it
+    // first and read the screen again.
+    let ime = false; try { ime = /mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method')); } catch (e) {}
+    if (hit && ime) { adb('shell', 'input', 'keyevent', '111'); did.push('hid the keyboard before tapping "' + hit.label + '"'); }
+    else if (hit && same < 3) { did.push('tapped "' + hit.label + '" at ' + tap(hit).join(',')); }
     else {
       // nothing to press (or pressing did nothing): scroll the biggest scrollable thing (terms that must be read to the end)
       const sc = nodes.filter(x => x.scrollable === 'true' && x.box).sort((a, b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]) - (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]))[0];
