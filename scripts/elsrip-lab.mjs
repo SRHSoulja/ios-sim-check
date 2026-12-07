@@ -58,7 +58,7 @@ const top = () => (adb('shell', 'dumpsys', 'activity', 'activities').match(/mRes
 function mmWalk(tag, steps = 8) {
   const pre = `${OUT}/${LABEL}-mm-${String(++mmN).padStart(2, '0')}-${tag}`;
   const WALK = ['^unlock$', '^connect$', '^account 1$', '^confirm$', '^approve$', '^switch network$', '^add network$', '^approve and switch$', '^switch$', '^add$', '^got it$', '^ok$', '^continue$', '^next$', '^open$', '^metamask$', '^not now$', '^close$', '^dismiss$'];
-  const r = spawnSync('node', ['scripts/ui-walk.mjs', pre, String(steps), '^(?!x)x$'], { env: { ...process.env, APP: MM, KEEP_APP: '1', PW: process.env.MM_PW || 'x', WALK: JSON.stringify(WALK) }, timeout: 240000, encoding: 'utf8' });
+  const r = spawnSync('node', ['scripts/ui-walk.mjs', pre, String(steps), '^(?!x)x$'], { env: { ...process.env, APP: MM, APP_LABEL: 'MetaMask', KEEP_APP: '1', PW: process.env.MM_PW || 'x', WALK: JSON.stringify(WALK) }, timeout: 240000, encoding: 'utf8' });
   const texts = []; for (let i = 1; i <= steps; i++) { const f = `${pre}-${String(i).padStart(2, '0')}.txt`; if (existsSync(f)) texts.push(readFileSync(f, 'utf8').replace(/\s+/g, ' ').slice(0, 300)); }
   log('mm-walk ' + tag, { exit: r.status, texts: texts.slice(-4) });
   return texts;

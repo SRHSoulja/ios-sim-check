@@ -33,6 +33,12 @@ for (let i = 1; i <= Number(MAX); i++) {
   const pkg = nodes[0] && nodes[0].package;
   const note = [`step ${n} package=${pkg}`, 'texts: ' + JSON.stringify(texts.slice(0, 60))];
   if (texts.some(t => stop.test(t))) { note.push('STOP matched'); writeFileSync(`${PREFIX}-${n}.txt`, note.join('\n')); console.log(note.join(' | ')); break; }
+  // Android's app chooser ("Choose activity: Chrome / MetaMask") over the app: pick APP_LABEL there, never Back (Back
+  // drops the WalletConnect link; run 47781259310 met the chooser again after the first pick and pressed Back on it)
+  if (process.env.APP_LABEL && pkg && /settings|resolver|^android$/.test(pkg) && texts.some(t => /^(choose activity|open with)/i.test(t))) {
+    const pick = nodes.find(x => x.box && x.label.toLowerCase() === process.env.APP_LABEL.toLowerCase());
+    if (pick) { note.push('app chooser: tapped "' + pick.label + '" at ' + tap(pick).join(',')); writeFileSync(`${PREFIX}-${n}.txt`, note.join('\n')); console.log(note.join(' | ').slice(0, 600)); await sleep(4000); continue; }
+  }
   // left the app (a Google sign-in, a browser): Back, never type into someone else's screen
   if (process.env.APP && pkg && pkg !== process.env.APP && !/launcher|systemui/.test(pkg)) { adb('shell', 'input', 'keyevent', '4'); note.push('left ' + process.env.APP + ': pressed Back'); writeFileSync(`${PREFIX}-${n}.txt`, note.join('\n')); console.log(note.join(' | ').slice(0, 600)); await sleep(2000); continue; }
   // money screens (MetaMask's first run offered "Buy MUSD $100 ... Continue" and the walk pressed Continue into Transak's
