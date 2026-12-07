@@ -8,7 +8,7 @@ on:
     inputs:
       urls: { description: "space-separated public room URLs", required: true }
       device: { description: "simulator device name (blank = newest iPhone)", required: false, default: "" }
-      script: { description: "room (scripts/ios-room.mjs) or rel (scripts/rel-lab.mjs, engine releases v121-v123)", required: false, default: "room" }
+      script: { description: "room (scripts/ios-room.mjs), rel (scripts/rel-lab.mjs, engine releases v121-v123) or els (scripts/ios-els.mjs, ELS rip lab page + WalletConnect sheet)", required: false, default: "room" }
       holder: { description: "script rel: a PUBLIC burner address for the page-side eth_accounts stub (blank = visitor only)", required: false, default: "" }
       parts: { description: "script rel: comma list of 2d,dio,3d,hidden,rm,holder,taxi (blank = all)", required: false, default: "" }
 permissions: { contents: read }
@@ -54,7 +54,10 @@ jobs:
             [ "$ok" = 1 ] || { echo "u$i FAILED to open" | tee -a shots/index.txt; continue; }
             sleep 12   # (no `timeout` on macOS runners: perl alarm below)
             curl -s http://localhost:9222/json > "shots/u$i-pages.json" || true
-            if [ "$SCRIPT" = rel ]; then
+            if [ "$SCRIPT" = els ]; then
+              # ELS rip lab layer 3c: page load + the WalletConnect sheet only (no wallet apps on the simulator)
+              perl -e 'alarm shift; exec @ARGV' 300 node scripts/ios-els.mjs shots "ios-els-u$i" "$UDID" "$u" 2>&1 | tee -a shots/lab.log || echo "u$i ios-els exit $?" | tee -a shots/index.txt
+            elif [ "$SCRIPT" = rel ]; then
               c=$(echo "$u" | grep -oE '/alive/[0-9]+' | grep -oE '[0-9]+$'); [ -n "$c" ] || { echo "u$i no chair" | tee -a shots/index.txt; continue; }
               PROTO=wk HOLDER="$HOLDER" PARTS="$PARTS" perl -e 'alarm shift; exec @ARGV' 1700 node scripts/rel-lab.mjs shots "ios-c$c" "$c" "$UDID" 2>&1 | tee -a shots/lab.log || echo "u$i rel-lab exit $?" | tee -a shots/index.txt
             else

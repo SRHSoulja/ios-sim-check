@@ -5,7 +5,8 @@
 #           webview (apks/SystemWebView.apk made the WebView provider + apks/SystemWebViewShell.apk as the browser),
 #           webview-stock (the shell on the image's own WebView), metamask (apks/metamask.apk, walked through first run
 #           with a throwaway wallet, the url opened in its in-app browser), xconnect (the X connect cases on a /me
-#           url inside MetaMask's browser, Chrome as the second browser: scripts/xconnect-lab.mjs)
+#           url inside MetaMask's browser, Chrome as the second browser: scripts/xconnect-lab.mjs), elsrip (ELS Rip Check +
+#           rip in Chrome through WalletConnect to the MetaMask app, against the ELS rip lab fork: scripts/elsrip-lab.mjs)
 #   URLS    room page urls (each gets a room-lab run per browser)
 #   HOLDER  (phase rel) a PUBLIC burner address the page-side wallet stub answers eth_accounts with (no signing, ever)
 #   OS_URL  the NFT's animation_url, framed OpenSea-style (HARNESS=1) twice: as is + "#perf", and + "#pchtml&perf"
@@ -116,6 +117,25 @@ for ph in ${PHASES:-chrome}; do
       for u in "${LIST[@]}"; do
         if mm_open "$u"; then MM_PW="$MM_PW" timeout 2400 node scripts/xconnect-lab.mjs http://localhost:9222 shots xc "$u" 2>&1 | tee -a shots/lab.log || note "xconnect exit $?"
         else note "xconnect: no straycucks page in MetaMask's browser"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > shots/mm-dapp-ui.xml; fi
+      done ;;
+    elsrip)
+      # ELS rip-day proof matrix layer 3b (2026-12-07): Rip Check + rip in Chrome, WalletConnect deep link to the REAL
+      # MetaMask app (verified release APK, throwaway wallet), against the ELS rip lab's LOCAL fork of testnet 46630 that
+      # the VE serves through a temporary tunnel (URLS = the lab base url; gmgn-brain rip-lab/run-phones.sh). Nothing
+      # touches a real chain. scripts/elsrip-lab.mjs; MetaMask's own screens are read with uiautomator (FLAG_SECURE).
+      adb shell am set-debug-app --persistent com.android.chrome || true
+      adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+      adb shell am start -a android.intent.action.VIEW -d about:blank com.android.chrome >/dev/null 2>&1 || true
+      sleep 10; adb shell am force-stop com.android.chrome
+      mm_setup
+      for u in "${LIST[@]}"; do
+        note "elsrip $u"
+        adb shell am start -a android.intent.action.VIEW -d "'${u%/}/rip-check.html'" com.android.chrome >/dev/null 2>&1 || true
+        sleep 8; adb forward --remove-all; adb forward tcp:9222 localabstract:chrome_devtools_remote
+        wait_json || note "elsrip: no devtools page"
+        curl -s http://localhost:9222/json/version > shots/elsrip-chrome-version.json
+        MM_PW="$MM_PW" timeout 2700 node scripts/elsrip-lab.mjs http://localhost:9222 shots elsrip "$u" 2>&1 | tee -a shots/lab.log || note "elsrip exit $?"
+        adb exec-out screencap -p > shots/elsrip-end.png
       done ;;
     metamask)
       mm_setup
