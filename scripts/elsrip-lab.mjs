@@ -80,7 +80,17 @@ async function connectDance(c, sel, connected, tag) {
   log(tag + ' sheet texts', texts);
   const hit = await c.tapDeepText('^MetaMask$');
   log(tag + ' tapped MetaMask in the sheet', hit);
-  await sleep(4000); log(tag + ' intents after the tap', intents());
+  await sleep(4000); const it = intents(); log(tag + ' intents after the tap', it);
+  // Android can answer the wallet link with its app chooser (run 47758969547: PICK_ACTIVITY ->
+  // com.android.settings/.ActivityPicker). The MetaMask walk below presses Back on any other app, which closed the
+  // chooser and left MetaMask without the pairing link ("Proposal expired"). Pick MetaMask in the chooser first.
+  if (it.some(l => /PICK_ACTIVITY|ResolverActivity|ChooserActivity|ActivityPicker/.test(l)) || /settings|resolver|android$/.test(top())) {
+    const pre = `${OUT}/${LABEL}-chooser-${tag}`;
+    const r = spawnSync('node', ['scripts/ui-walk.mjs', pre, '3', '^(?!x)x$'], { env: { ...process.env, APP: '', WALK: JSON.stringify(['^metamask$', '^just once$', '^always$', '^open$']) }, timeout: 90000, encoding: 'utf8' });
+    const t = []; for (let i = 1; i <= 3; i++) { const f = `${pre}-${String(i).padStart(2, '0')}.txt`; if (existsSync(f)) t.push(readFileSync(f, 'utf8').replace(/\s+/g, ' ').slice(0, 300)); }
+    log(tag + ' app chooser', { exit: r.status, texts: t }); R.chooser = (R.chooser || []).concat({ tag, texts: t });
+    await sleep(3000); log(tag + ' intents after the chooser', intents());
+  }
   for (let round = 0; round < 5; round++) {
     await sleep(6000); log(tag + ' top app', top());
     if (!top().includes('metamask')) mmFront();
